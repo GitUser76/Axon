@@ -25,12 +25,17 @@ export async function POST(req: NextRequest) {
       .select("*")
       .eq("id", studentId)
       .single();
+      if (error || !student) {
+  return NextResponse.json(
+    { error: "Student not found" },
+    { status: 404 }
+  );
+}
 
 
     const systemPrompt  = `
         - Act like a teacher for a student learning
         - Explain the concept Lesson content
-        - Student asks: ${question}
         - Guide how to answer the question correctly, Is it Text or Numerical
         - Provide an example
         - Keep it under 5 sentences
@@ -62,13 +67,23 @@ export async function POST(req: NextRequest) {
         }
 
         RULES:
-        - Use an image when it helps explain the topic.
-        - Use specific educational image search terms.
-        - Prefer labelled diagrams and scientific illustrations.
-        - If an image is not useful, return an empty imageQuery.
-        - Do not invent image URLs.
-        - Do not include personal student information in imageQuery.
-        - Return JSON only.
+            - Always provide an imageQuery for educational topics
+            involving science, maths, engineering, geography,
+            biology or mechanical processes.
+            - If the student explicitly requests an image,
+            always populate imageQuery.
+            - Prefer labelled diagrams over general photographs.
+            - For mechanical topics, search for labelled
+            cross-section diagrams.
+            - For maths, search for visual worked examples.
+            - For scientific processes, search for step-by-step
+            illustrations.
+            - Keep imageQuery between 4 and 12 words.
+            - Do not invent image URLs.
+            - Do not include personal student information.
+            - Only return an empty imageQuery if a visual
+            would not help the student.
+            - Return JSON only.
     `;
 
     const completion = await openai.chat.completions.create({
@@ -88,29 +103,36 @@ export async function POST(req: NextRequest) {
 
     const result = JSON.parse(content || "{}");
 
-    if (typeof result.answer !== "string") {
-    throw new Error("Invalid AI response");
-    }
+console.log("AI IMAGE QUERY:", result.imageQuery);
 
-    let imageUrl = null;
-    let imageSource = null;
+if (typeof result.answer !== "string") {
+  throw new Error("Invalid AI response");
+}
 
-    if (
-    typeof result.imageQuery === "string" &&
-    result.imageQuery.trim()
-    ) {
-    const image = await searchImage(result.imageQuery);
+let imageUrl = null;
+let imageSource = null;
 
-    imageUrl = image?.url || null;
-    imageSource = image?.source || null;
-    }
+if (
+  typeof result.imageQuery === "string" &&
+  result.imageQuery.trim()
+) {
+  const image = await searchImage(result.imageQuery);
 
-    return NextResponse.json({
-    answer: result.answer,
-    imageUrl,
-    imageSource,
-    imageAlt: result.imageAlt || "Educational image",
-    });
+  imageUrl = image?.url || null;
+  imageSource = image?.source || null;
+
+} else {
+  console.log("AI DID NOT REQUEST AN IMAGE");
+}
+
+console.log("FINAL IMAGE URL:", imageUrl);
+
+return NextResponse.json({
+  answer: result.answer,
+  imageUrl,
+  imageSource,
+  imageAlt: result.imageAlt || "Educational image",
+});
 
 
   } catch (err: any) {
