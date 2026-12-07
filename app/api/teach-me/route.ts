@@ -122,54 +122,115 @@ export async function POST(req: NextRequest) {
   //image search
   async function searchImage(query: string) {
   try {
+    console.log("IMAGE SEARCH QUERY:", query);
+
+    const apiKey = process.env.SERP_API_KEY;
+
+    if (!apiKey) {
+      console.error("SERP_API_KEY is missing");
+      return null;
+    }
+
     const params = new URLSearchParams({
-      action: "query",
-      generator: "search",
-      gsrsearch: query,
-      gsrnamespace: "6",
-      gsrlimit: "5",
-      prop: "imageinfo",
-      iiprop: "url|mime",
-      iiurlwidth: "600",
-      format: "json",
-      formatversion: "2",
+      engine: "google_images",
+      q: query,
+      api_key: apiKey,
+      safe: "active",
+      gl: "gb",
+      hl: "en",
     });
 
     const res = await fetch(
-      `https://commons.wikimedia.org/w/api.php?${params}`,
-      {
-        headers: {
-          "User-Agent": "SnapStudy/1.0 (https://snapstudy.uk)",
-        },
-      }
+      `https://serpapi.com/search.json?${params}`,
+      { cache: "no-store" }
     );
-
-    if (!res.ok) return null;
 
     const data = await res.json();
 
-    const pages = data.query?.pages || [];
+    console.log("SERPAPI STATUS:", res.status);
 
-    for (const page of pages) {
-      const image = page.imageinfo?.[0];
-
-      if (
-        image &&
-        image.mime?.startsWith("image/") &&
-        image.thumburl
-      ) {
-        return {
-          url: image.thumburl,
-          source: image.descriptionurl,
-        };
-      }
+    if (!res.ok || data.error) {
+      console.error("SERPAPI ERROR:", data.error || res.status);
+      return null;
     }
 
-    return null;
+    const images = data.images_results || [];
+
+    console.log("NUMBER OF IMAGES:", images.length);
+
+    const image = images.find(
+      (item: any) => item.thumbnail || item.original
+    );
+
+    if (!image) {
+      console.log("NO SUITABLE IMAGE FOUND");
+      return null;
+    }
+
+    console.log("IMAGE TITLE:", image.title);
+    console.log("IMAGE URL:", image.thumbnail || image.original);
+
+    return {
+      url: image.thumbnail || image.original,
+      source: image.link,
+      title: image.title,
+    };
 
   } catch (error) {
-    console.error("Image search error:", error);
+    console.error("IMAGE SEARCH ERROR:", error);
     return null;
   }
 }
+//   async function searchImage(query: string) {
+//   try {
+//     const params = new URLSearchParams({
+//       action: "query",
+//       generator: "search",
+//       gsrsearch: query,
+//       gsrnamespace: "6",
+//       gsrlimit: "5",
+//       prop: "imageinfo",
+//       iiprop: "url|mime",
+//       iiurlwidth: "600",
+//       format: "json",
+//       formatversion: "2",
+//     });
+
+//     const res = await fetch(
+//       `https://commons.wikimedia.org/w/api.php?${params}`,
+//       {
+//         headers: {
+//           "User-Agent": "SnapStudy/1.0 (https://snapstudy.uk)",
+//         },
+//       }
+//     );
+
+//     if (!res.ok) return null;
+
+//     const data = await res.json();
+
+//     const pages = data.query?.pages || [];
+
+//     for (const page of pages) {
+//       const image = page.imageinfo?.[0];
+
+//       if (
+//         image &&
+//         image.mime?.startsWith("image/") &&
+//         image.thumburl
+//       ) {
+//         return {
+//           url: image.thumburl,
+//           source: image.descriptionurl,
+//         };
+//       }
+//     }
+
+//     return null;
+
+//   } catch (error) {
+//     console.error("Image search error:", error);
+//     return null;
+//   }
+// }
 }
